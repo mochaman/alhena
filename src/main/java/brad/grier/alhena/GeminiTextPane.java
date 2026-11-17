@@ -650,6 +650,12 @@ public class GeminiTextPane extends JTextPane {
                 .collect(Collectors.toCollection(TreeSet::new));
     }
 
+    public static void insertAndShift(int inserted) {
+        initializedTabs = initializedTabs.stream()
+                .map(v -> v >= inserted ? v + 1 : v)
+                .collect(Collectors.toCollection(TreeSet::new));
+    }
+
     @Override
     public void updateUI() {
 
@@ -808,7 +814,7 @@ public class GeminiTextPane extends JTextPane {
                 Alhena.useBrowser = false;
                 clicked(range);
 
-                f().newTab(range.url, null, null, range.label == null ? null : range.label);
+                f().newTab(range.url, null, null, range.label == null ? null : range.label, true);
                 Alhena.useBrowser = saveSetting;
             });
             newTabItem.setEnabled(!range.dataUrl);
@@ -1286,7 +1292,7 @@ public class GeminiTextPane extends JTextPane {
                     infoDialog(f(), I18n.t("noStyleDialog"), I18n.t("noStyleText"));
                 }
             });
-            
+
             popupMenu.add(styleItem);
 
             if (docURL.startsWith("gemini://")) {
@@ -1475,7 +1481,7 @@ public class GeminiTextPane extends JTextPane {
                         if (!range.dataUrl) {
                             boolean saveSetting = Alhena.useBrowser;
                             Alhena.useBrowser = false;
-                            f().newTab(range.url, null, null, range.label);
+                            f().newTab(range.url, null, null, range.label, true);
                             Alhena.useBrowser = saveSetting;
                         }
                     }

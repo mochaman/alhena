@@ -4339,6 +4339,10 @@ public final class GeminiFrame extends JFrame {
     public boolean mouseSelectedTab;
 
     public void newTab(String url, JsonObject savedPage, Component restoreComponent, String scrollToHeading) {
+        newTab(url, savedPage, restoreComponent, scrollToHeading, false);
+    }
+
+    public void newTab(String url, JsonObject savedPage, Component restoreComponent, String scrollToHeading, boolean afterActive) {
         addClickedLink(url);
         if (tabbedPane == null) {
             invalidate();
@@ -4696,9 +4700,15 @@ public final class GeminiFrame extends JFrame {
             String du = currentPage.textPane.getDocURLString();
             Page pb = newPage(du, null, true);
             pb.setThemeId(currentThemeId);
-
-            tabbedPane.addTab("  ", pb);
-
+            int insertAt = tabbedPane.getTabCount();
+            if (afterActive) {
+                insertAt = tabbedPane.getSelectedIndex() + 1;
+                GeminiTextPane.insertAndShift(insertAt);
+                if (insertAt <= prevIndex) {
+                    prevIndex++;
+                }
+            }
+            tabbedPane.insertTab("  ", null, pb, null, insertAt);
             tabbedPane.setSelectedComponent(pb);
 
             if (savedPage == null) {
