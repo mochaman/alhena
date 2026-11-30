@@ -53,20 +53,23 @@ public class ExternalPlayer extends JPanel implements MediaComponent {
             pb.redirectError(ProcessBuilder.Redirect.DISCARD);
             try {
                 process = pb.start();
-
+                process.onExit().thenAccept(proc -> {
+                    packets.stop();
+                });
             } catch (IOException ex) {
                 ex.printStackTrace();
-            }
-            process.onExit().thenAccept(proc -> {
                 packets.stop();
-            });
+                frame.setTmpStatus("failed to open: " + args[0]);
+            }
 
         }).start(); // overkill - needed to get opening message to the status bar on the EDT right away
     }
 
     @Override
     public void dispose() {
-        process.destroy();
+        if (process != null) {
+            process.destroy();
+        }
         packets.stop();
     }
 
