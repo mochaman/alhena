@@ -223,6 +223,7 @@ public class Alhena {
     public static boolean forceWhite;
     public static boolean compactTB;
     public static boolean streamVLC;
+    public static boolean bigVis;
     public static boolean inlineImages;
     public static boolean gradientBG;
     public static boolean useBrowser;
@@ -686,6 +687,7 @@ public class Alhena {
         HashMap<String, String> map = DB.getAllPrefs();
         allowVLC = map.getOrDefault("allowvlc", "false").equals("true");
         streamVLC = map.getOrDefault("streamvlc", "false").equals("true");
+        bigVis = map.getOrDefault("bigvis", "false").equals("true");
         audioVisualizer = map.getOrDefault("visualizer", "Off");
         inlineImages = map.getOrDefault("inlineimages", "true").equals("true");
         gradientBG = map.getOrDefault("gradiantbg", "false").equals("true");

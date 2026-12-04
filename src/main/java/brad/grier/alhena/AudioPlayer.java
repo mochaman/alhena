@@ -106,21 +106,21 @@ public class AudioPlayer extends JPanel implements MediaComponent {
             @Override
             public void mediaParsedChanged(uk.co.caprica.vlcj.media.Media media, MediaParsedStatus newStatus) {
 
-                Map<Meta,String> map = media.meta().asMetaData().values();
+                Map<Meta, String> map = media.meta().asMetaData().values();
                 StringBuilder sb = new StringBuilder();
                 int size = map.size();
                 int i = 0;
-                for(Meta m : map.keySet()){
+                for (Meta m : map.keySet()) {
                     sb.append(m.toString()).append(": ").append(map.get(m));
-                    if(i++ < size - 1){
+                    if (i++ < size - 1) {
                         sb.append('\n');
                     }
 
                 }
-                EventQueue.invokeLater(()->{
+                EventQueue.invokeLater(() -> {
                     AudioPlayer.this.setToolTipText(sb.toString());
                 });
-                
+
             }
 
         });
@@ -253,9 +253,12 @@ public class AudioPlayer extends JPanel implements MediaComponent {
                 wrapper.setOpaque(false);
                 wrapper.setLayout(new FlowLayout());
                 wrapper.add(visualizerPanel);
-                visualizerPanel.setPreferredSize(new Dimension(150, 50));
-                // TODO: make this larger component an option
-                //visualizerPanel.setPreferredSize(new Dimension(350, 100));
+                if (Alhena.bigVis) {
+                    visualizerPanel.setPreferredSize(new Dimension(350, 100));
+                } else {
+                    visualizerPanel.setPreferredSize(new Dimension(150, 50));
+                }
+
                 controlsPane.add(wrapper, BorderLayout.SOUTH);
                 //add(wavePanel, BorderLayout.SOUTH);
             } catch (Exception ex) {

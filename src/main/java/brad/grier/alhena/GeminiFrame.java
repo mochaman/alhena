@@ -1731,13 +1731,16 @@ public final class GeminiFrame extends JFrame {
 
         settingsMenu.add(createMenuItem(I18n.t("mediaDialog"), null, () -> {
             JLabel txtLabel = new JLabel(I18n.t("mediaInfoTxt"));
-            JPanel inlinePanel = new JPanel(new GridLayout(3, 1));
+            JPanel inlinePanel = new JPanel(new GridLayout(4, 1));
             JCheckBox vlcCB = new JCheckBox(I18n.t("vlcItem"), Alhena.allowVLC);
             inlinePanel.add(vlcCB);
             JCheckBox streamCB = new JCheckBox(I18n.t("streamingCB"), Alhena.streamVLC);
             streamCB.setEnabled(Alhena.allowVLC);
+            JCheckBox bigVisCB = new JCheckBox("Big Visualizer", Alhena.bigVis);
+            bigVisCB.setEnabled(Alhena.allowVLC);
 
             inlinePanel.add(streamCB);
+            inlinePanel.add(bigVisCB);
             JPanel visPosPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
             JLabel visLabel = new JLabel(I18n.t("visCombo"));
             visPosPanel.add(visLabel);
@@ -1766,6 +1769,7 @@ public final class GeminiFrame extends JFrame {
             vlcCB.addActionListener(e -> {
                 boolean selected = vlcCB.isSelected();
                 streamCB.setEnabled(selected);
+                bigVisCB.setEnabled(selected);
                 visCombo.setEnabled(selected);
                 visLabel.setEnabled(selected);
                 extField.setEnabled(!selected);
@@ -1780,6 +1784,9 @@ public final class GeminiFrame extends JFrame {
 
                 Alhena.streamVLC = streamCB.isSelected();
                 DB.insertPref("streamvlc", String.valueOf(Alhena.streamVLC));
+
+                Alhena.bigVis = bigVisCB.isSelected();
+                DB.insertPref("bigvis", String.valueOf(Alhena.bigVis));
 
                 setVisualizer((String) visCombo.getSelectedItem());
                 String cmd = extField.getText();
