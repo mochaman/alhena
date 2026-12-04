@@ -196,6 +196,8 @@ public class AudioPlayer extends JPanel implements MediaComponent {
                 visualizerPanel = new BandVisualizer();
             case "ColorOrgan" ->
                 visualizerPanel = new ColorOrganVisualizer();
+            case "Ridgeline" ->
+                visualizerPanel = new RidgelineVisualizer();
             default -> {
             }
         }
@@ -251,7 +253,9 @@ public class AudioPlayer extends JPanel implements MediaComponent {
                 wrapper.setOpaque(false);
                 wrapper.setLayout(new FlowLayout());
                 wrapper.add(visualizerPanel);
-                visualizerPanel.setPreferredSize(new Dimension(150, 50)); // height limited
+                visualizerPanel.setPreferredSize(new Dimension(150, 50));
+                // TODO: make this larger component an option
+                //visualizerPanel.setPreferredSize(new Dimension(350, 100));
                 controlsPane.add(wrapper, BorderLayout.SOUTH);
                 //add(wavePanel, BorderLayout.SOUTH);
             } catch (Exception ex) {

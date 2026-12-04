@@ -1741,7 +1741,7 @@ public final class GeminiFrame extends JFrame {
             JPanel visPosPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
             JLabel visLabel = new JLabel(I18n.t("visCombo"));
             visPosPanel.add(visLabel);
-            String[] items = {"Off", "Waveform", "Kaleidoscope", "Bands", "Oscilloscope", "Color Organ"};
+            String[] items = {"Off", "Waveform", "Kaleidoscope", "Bands", "Oscilloscope", "Color Organ", "Ridgeline"};
             JComboBox<String> visCombo = new JComboBox<>(items);
             visCombo.setEditable(false);
             visCombo.setSelectedIndex(0); // TODO:
