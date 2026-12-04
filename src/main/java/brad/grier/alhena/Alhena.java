@@ -5049,6 +5049,7 @@ public class Alhena {
 
             HttpClientOptions options = new HttpClientOptions().
                     setSsl(isSSL)
+                    .setMaxHeaderSize(32 * 1024) 
                     .setTrustAll(true)
                     .setDecompressionSupported(true)
                     .setLogActivity(false);
