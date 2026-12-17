@@ -27,7 +27,9 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.math.BigInteger;
 import java.net.IDN;
 import java.net.URI;
@@ -56,6 +58,7 @@ import java.security.cert.CertificateFactory;
 import java.security.cert.CertificateNotYetValidException;
 import java.security.cert.CertificateParsingException;
 import java.security.cert.X509Certificate;
+import java.security.spec.ECGenParameterSpec;
 import java.sql.SQLException;
 import java.text.MessageFormat;
 import java.time.Instant;
@@ -115,11 +118,15 @@ import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.jsse.BCSSLEngine;
+import org.bouncycastle.jsse.provider.BouncyCastleJsseProvider;
 import org.bouncycastle.openssl.PEMKeyPair;
 import org.bouncycastle.openssl.PEMParser;
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
 import org.bouncycastle.operator.ContentSigner;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
+import org.bouncycastle.tls.NamedGroup;
+import org.bouncycastle.tls.SecurityParameters;
 import org.commonmark.node.Node;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.html.HtmlRenderer;
@@ -147,6 +154,7 @@ import io.netty.handler.ssl.ApplicationProtocolConfig;
 import io.netty.handler.ssl.IdentityCipherSuiteFilter;
 import io.netty.handler.ssl.JdkSslContext;
 import io.netty.handler.ssl.SslCloseCompletionEvent;
+import io.netty.handler.ssl.SslHandler;
 import io.vertx.core.Future;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
@@ -268,11 +276,14 @@ public class Alhena {
     private static final Parser parser;
     private static final HtmlRenderer renderer;
     public static boolean desktopSupported;
+    public static boolean useBcTls = true;
+    private static final java.util.logging.Logger BC_LOG
+            = java.util.logging.Logger.getLogger("org.bouncycastle.jsse.provider.DisabledAlgorithmConstraints");
 
     static {
         // just do this once
         Security.addProvider(new BouncyCastleProvider());
-
+        BC_LOG.setLevel(java.util.logging.Level.SEVERE);
         parser = Parser.builder().build();
         renderer = HtmlRenderer.builder()
                 .nodeRendererFactory(context -> new GemtextMarkerHtmlRenderer(context))
@@ -351,10 +362,6 @@ public class Alhena {
     }
 
     public static void main(String[] args) throws Exception {
-        // should one want to use BouncyCastle tls provider (and jar in classpath)
-        // Security.insertProviderAt(new BouncyCastleJsseProvider(), 1);
-        // java.util.logging.Logger.getLogger("org.bouncycastle").setLevel(java.util.logging.Level.SEVERE);
-
         // turn off blocked thread warnings - this is not a server
         VertxOptions options = new VertxOptions().setBlockedThreadCheckInterval(Integer.MAX_VALUE);
         vertx = Vertx.vertx(options);
@@ -685,6 +692,19 @@ public class Alhena {
         executor.shutdown();
 
         HashMap<String, String> map = DB.getAllPrefs();
+        useBcTls = map.getOrDefault("usebctls", "false").equals("true");
+        if (useBcTls) {
+            System.setProperty("jdk.tls.namedGroups", "X25519MLKEM768,SecP256r1MLKEM768,x25519,secp256r1,secp384r1");
+            System.setProperty("jdk.tls.client.SignatureSchemes",
+                    "mldsa87,mldsa65,mldsa44,"
+                    + "ed25519,ed448,"
+                    + "ecdsa_secp256r1_sha256,ecdsa_secp384r1_sha384,ecdsa_secp521r1_sha512,"
+                    + "rsa_pss_rsae_sha256,rsa_pss_rsae_sha384,rsa_pss_rsae_sha512,"
+                    + "rsa_pss_pss_sha256,rsa_pss_pss_sha384,rsa_pss_pss_sha512,"
+                    + "rsa_pkcs1_sha256,rsa_pkcs1_sha384,rsa_pkcs1_sha512");
+
+            Security.insertProviderAt(new BouncyCastleJsseProvider(), 1);
+        }
         allowVLC = map.getOrDefault("allowvlc", "false").equals("true");
         streamVLC = map.getOrDefault("streamvlc", "false").equals("true");
         bigVis = map.getOrDefault("bigvis", "false").equals("true");
@@ -2775,7 +2795,8 @@ public class Alhena {
                 });
 
                 SSLSession sslSession = connection.result().sslSession();
-                p.setConnectInfo(sslSession);
+
+                p.setConnectInfo(sslSession, isPqcConnection(socket));
 
                 boolean[] titanEdit = {uri.getScheme().equals("titan") && uri.getPath().endsWith(";edit")};
                 StringBuilder titanSB = new StringBuilder();
@@ -3626,7 +3647,7 @@ public class Alhena {
                     NetClientOptions options = new NetClientOptions()
                             .setConnectTimeout(15_000)
                             .setSslHandshakeTimeout(15)
-                            .setReadIdleTimeout(15) 
+                            .setReadIdleTimeout(15)
                             .setSsl(true) // Gemini uses TLS   
                             .setTrustAll(true)
                             .setHostnameVerificationAlgorithm("");
@@ -3686,12 +3707,12 @@ public class Alhena {
         try {
             X509Certificate cert;
             PrivateKey privateKey;
-            KeyPairGenerator keyGen = KeyPairGenerator.getInstance("RSA");
-            keyGen.initialize(2048);
+            KeyPairGenerator keyGen = KeyPairGenerator.getInstance("EC");
+            keyGen.initialize(new ECGenParameterSpec("secp256r1"), new SecureRandom());
             KeyPair keyPair = keyGen.generateKeyPair();
             privateKey = keyPair.getPrivate();
             // create a self-signed certificate
-            cert = generateSelfSignedCertificate(keyPair, cn);
+            cert = generateSelfSignedCertificate(keyPair, cn, false);
 
             String privateKeyPem = "-----BEGIN PRIVATE KEY-----\n"
                     + Base64.getMimeEncoder(64, "\n".getBytes()).encodeToString(privateKey.getEncoded())
@@ -3816,13 +3837,20 @@ public class Alhena {
         PrivateKey privateKey = loadPrivateKey(certInfo.privateKey());
 
         // create a KeyStore and load the certificate and private key
-        KeyStore keyStore = KeyStore.getInstance(KeyStore.getDefaultType());
+        KeyStore keyStore;
+        KeyManagerFactory kmf;
+        if (useBcTls) {
+            keyStore = KeyStore.getInstance("PKCS12", "BC");
+            kmf = KeyManagerFactory.getInstance("PKIX", "BCJSSE");
+        } else {
+            keyStore = KeyStore.getInstance(KeyStore.getDefaultType());
+            kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        }
         keyStore.load(null, null); // initialize an empty KeyStore
         keyStore.setKeyEntry("client-cert", privateKey, "password".toCharArray(),
                 new java.security.cert.Certificate[]{cert});
 
         // create a KeyManagerFactory and initialize it with the KeyStore
-        KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         kmf.init(keyStore, "password".toCharArray());
         TrustManager[] blindTrustManagers = new TrustManager[]{
             new X509TrustManager() {
@@ -3849,6 +3877,49 @@ public class Alhena {
         return sslContext;
     }
 
+    public enum Pq {
+        YES, NO, UNKNOWN
+    }
+
+    public record PqcInfo(Pq keyExchange, Pq certificate) {}
+
+    public static PqcInfo isPqcConnection(NetSocket socket) {
+        if (!useBcTls) {
+            return new PqcInfo(Pq.UNKNOWN, Pq.UNKNOWN);
+        }
+        // check post-quantum key exchange (X25519MLKEM768, etc)
+        Pq pqKey = Pq.NO;
+        String group = getNegotiatedGroup(socket).toUpperCase(Locale.ROOT);
+        if (group.contains("MLKEM") || group.contains("KYBER")) {
+            pqKey = Pq.YES;
+        } else if (group.equals("UNKNOWN")) {
+            pqKey = Pq.UNKNOWN;
+        }
+
+        // check post-quantum server certificate
+        Pq pqCert = Pq.UNKNOWN;
+        try {
+            SSLSession session = socket.sslSession();
+            if (session != null) {
+                Certificate[] certs = session.getPeerCertificates();
+                if (certs != null && certs.length > 0 && certs[0] instanceof X509Certificate x509) {
+                    //String alg = x509.getPublicKey().getAlgorithm().toUpperCase();
+                    String alg = x509.getPublicKey().getAlgorithm().toUpperCase(Locale.ROOT);
+                    if (alg.contains("ML-DSA") || alg.contains("SLH-DSA") || alg.contains("DILITHIUM")) {
+                        //return true;
+                        pqCert = Pq.YES;
+                    } else {
+                        pqCert = Pq.NO;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+
+        }
+        return new PqcInfo(pqKey, pqCert);
+        //return false;
+    }
+
     // only used by sync server upload - consolidate at some point
     public static void createKeyPair(String host, String cn) throws Exception {
         // generate a key pair
@@ -3857,7 +3928,7 @@ public class Alhena {
         KeyPair keyPair = keyGen.generateKeyPair();
         PrivateKey privateKey = keyPair.getPrivate();
         // create a self-signed certificate
-        X509Certificate cert = generateSelfSignedCertificate(keyPair, cn);
+        X509Certificate cert = generateSelfSignedCertificate(keyPair, cn, true);
 
         String privateKeyPem = "-----BEGIN PRIVATE KEY-----\n"
                 + Base64.getMimeEncoder(64, "\n".getBytes()).encodeToString(privateKey.getEncoded())
@@ -3870,7 +3941,7 @@ public class Alhena {
         DB.insertClientCert(host, certPem, privateKeyPem, true, null);
     }
 
-    private static X509Certificate generateSelfSignedCertificate(KeyPair keyPair, String cn) throws Exception {
+    private static X509Certificate generateSelfSignedCertificate(KeyPair keyPair, String cn, boolean syncRSA) throws Exception {
         X500Name subject = new X500Name("CN=" + cn);
         BigInteger serial = BigInteger.valueOf(System.currentTimeMillis());
         Date notBefore = new Date();
@@ -3881,18 +3952,24 @@ public class Alhena {
                 subject, serial, notBefore, notAfter, subject, keyPair.getPublic());
 
         // sign the certificate
-        ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA").build(keyPair.getPrivate());
+        //ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA").build(keyPair.getPrivate());
+        ContentSigner signer = new JcaContentSignerBuilder(syncRSA ? "SHA256withRSA" : "SHA256withECDSA").build(keyPair.getPrivate());
         X509CertificateHolder certHolder = certBuilder.build(signer);
 
         // convert to X509Certificate
-        return new JcaX509CertificateConverter().setProvider("BC").getCertificate(certHolder);
+        //return new JcaX509CertificateConverter().setProvider("BC").getCertificate(certHolder);
+        return new JcaX509CertificateConverter().getCertificate(certHolder);
     }
 
     public static PrivateKey loadPrivateKey(String pemString) throws Exception {
-        try (PEMParser parser = new PEMParser(new StringReader(pemString))) {
-            Object obj = parser.readObject();
-            JcaPEMKeyConverter converter = new JcaPEMKeyConverter().setProvider("BC");
-
+        try (PEMParser pemParser = new PEMParser(new StringReader(pemString))) {
+            Object obj = pemParser.readObject();
+            JcaPEMKeyConverter converter;
+            if (useBcTls) {
+                converter = new JcaPEMKeyConverter().setProvider("BC");
+            } else {
+                converter = new JcaPEMKeyConverter(); // use default 
+            }
             if (obj instanceof PEMKeyPair keyPair) {
                 return converter.getPrivateKey(keyPair.getPrivateKeyInfo()); // PKCS#1
             } else if (obj instanceof PrivateKeyInfo privKeyInfo) {
@@ -5052,7 +5129,7 @@ public class Alhena {
 
             HttpClientOptions options = new HttpClientOptions().
                     setSsl(isSSL)
-                    .setMaxHeaderSize(32 * 1024) 
+                    .setMaxHeaderSize(32 * 1024)
                     .setTrustAll(true)
                     .setDecompressionSupported(true)
                     .setLogActivity(false);
@@ -5095,7 +5172,7 @@ public class Alhena {
             req.send().onComplete(ar2 -> {
                 if (ar2.succeeded()) {
                     HttpClientResponse resp = ar2.result();
-                    
+
                     if (isSSL) {
                         try {
                             List<Certificate> certs = req.connection().peerCertificates();
@@ -5650,6 +5727,65 @@ public class Alhena {
             imageExtensions.add(ext);
             magickList.add(ext);
         });
+    }
+
+    private static final class BcTlsReflection {
+
+        static final Field PROTOCOL_FIELD;
+        static final Method GET_CONTEXT_METHOD;
+        static final Method GET_SEC_PARAMS_METHOD;
+        static final boolean AVAILABLE;
+
+        static {
+            Field proto = null;
+            Method getCtx = null;
+            Method getParams = null;
+            boolean ok = false;
+            try {
+                Class<?> engineClass = Class.forName("org.bouncycastle.jsse.provider.ProvSSLEngine");
+                proto = engineClass.getDeclaredField("protocol");
+                proto.setAccessible(true);
+
+                Class<?> protocolClass = Class.forName("org.bouncycastle.tls.TlsProtocol");
+                getCtx = protocolClass.getDeclaredMethod("getContext");
+                getCtx.setAccessible(true);
+
+                Class<?> contextClass = Class.forName("org.bouncycastle.tls.TlsContext");
+                getParams = contextClass.getMethod("getSecurityParametersConnection");
+                getParams.setAccessible(true);
+
+                ok = true;
+            } catch (Exception ignored) {
+                // Gracefully degrade if BCJSSE is not active or internal layout changes
+            }
+            PROTOCOL_FIELD = proto;
+            GET_CONTEXT_METHOD = getCtx;
+            GET_SEC_PARAMS_METHOD = getParams;
+            AVAILABLE = ok;
+        }
+    }
+
+    public static String getNegotiatedGroup(NetSocket socket) {
+        if (!BcTlsReflection.AVAILABLE) {
+            return "UNKNOWN";
+        }
+        if (socket instanceof NetSocketInternal internal) {
+            SslHandler sslHandler = internal.channelHandlerContext().pipeline().get(SslHandler.class);
+            if (sslHandler != null && sslHandler.engine() instanceof BCSSLEngine engine) {
+                try {
+                    Object protocol = BcTlsReflection.PROTOCOL_FIELD.get(engine);
+                    if (protocol != null) {
+                        Object tlsContext = BcTlsReflection.GET_CONTEXT_METHOD.invoke(protocol);
+                        SecurityParameters secParams
+                                = (SecurityParameters) BcTlsReflection.GET_SEC_PARAMS_METHOD.invoke(tlsContext);
+                        int group = secParams.getNegotiatedGroup();
+                        return group > 0 ? NamedGroup.getName(group) : "None";
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return "UNKNOWN";
     }
 
 }
