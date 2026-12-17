@@ -2187,7 +2187,41 @@ public final class GeminiFrame extends JFrame {
                 Alhena.resetConnections();
             }
         });
+
+        JMenuItem tlsItem = new JMenuItem("TLS");
+        tlsItem.addActionListener(ae -> {
+            JPanel inlinePanel = new JPanel(new GridLayout(2, 1));
+            inlinePanel.add(new JLabel("<html>Choose a TLS provider. <b>Changes require restart.</b><br><br>Current Configuration:<br><br>"));
+
+            JPanel cbPanel = new JPanel(new GridLayout(2, 1));
+            JRadioButton javaCB = new JRadioButton("Java - PQ key exchange on Java 27+. No PQC status messages.", !Alhena.useBcTls);
+            cbPanel.add(javaCB);
+
+            JRadioButton bcCB = new JRadioButton("BouncyCastle - PQ key exchange and PQ server certificates on Java 21+. PQC status messages.", Alhena.useBcTls);
+            cbPanel.add(bcCB);
+            inlinePanel.add(cbPanel);
+
+            ButtonGroup bg = new ButtonGroup();
+            bg.add(javaCB);
+            bg.add(bcCB);
+
+            Object[] comps = {inlinePanel};
+            Object res = Util.inputDialog2(GeminiFrame.this, "TLS Provider", comps, null, false);
+            if (res != null) {
+                //Alhena.useBcTls = bcCB.isSelected();
+                boolean result = bcCB.isSelected();
+                DB.insertPref("usebctls", String.valueOf(result));
+                if (result != Alhena.useBcTls) {
+
+                    Util.infoDialog(GeminiFrame.this, "Restart Required", "Restart Alhena for change to take effect.", JOptionPane.INFORMATION_MESSAGE);
+                    //Alhena.exit(null);
+                }
+
+            }
+
+        });
         JMenu proxyMenu = new JMenu(I18n.t("networkingMenu"));
+        proxyMenu.add(tlsItem);
         proxyMenu.add(geminiItem);
         proxyMenu.add(proxyItem);
         proxyMenu.add(gopherItem);
