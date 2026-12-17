@@ -24,12 +24,12 @@
         <dependency>
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcprov-jdk18on</artifactId>
-            <version>1.86</version>
+            <version>1.87</version>
         </dependency>    
         <dependency>
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcpkix-jdk18on</artifactId>
-            <version>1.86</version>
+            <version>1.87</version>
         </dependency>   
         <dependency>
             <groupId>org.commonmark</groupId>
@@ -47,13 +47,14 @@
             <version>1.2.1</version>
         </dependency>
         <!-- include the following for native-image only -->   
-        <!---
+        
         <dependency>
             <groupId>org.bouncycastle</groupId>
             <artifactId>bctls-jdk18on</artifactId>
-            <version>1.80</version>
+            <version>1.87</version>
         </dependency>   
 
+        <!--
         <dependency>
             <groupId>org.graalvm.sdk</groupId>
             <artifactId>nativeImage</artifactId>
