@@ -1736,7 +1736,7 @@ public final class GeminiFrame extends JFrame {
             inlinePanel.add(vlcCB);
             JCheckBox streamCB = new JCheckBox(I18n.t("streamingCB"), Alhena.streamVLC);
             streamCB.setEnabled(Alhena.allowVLC);
-            JCheckBox bigVisCB = new JCheckBox("Big Visualizer", Alhena.bigVis);
+            JCheckBox bigVisCB = new JCheckBox(I18n.t("bigVisCB"), Alhena.bigVis);
             bigVisCB.setEnabled(Alhena.allowVLC);
 
             inlinePanel.add(streamCB);
@@ -2188,16 +2188,16 @@ public final class GeminiFrame extends JFrame {
             }
         });
 
-        JMenuItem tlsItem = new JMenuItem("TLS");
+        JMenuItem tlsItem = new JMenuItem(I18n.t("tlsNetMenu"));
         tlsItem.addActionListener(ae -> {
             JPanel inlinePanel = new JPanel(new GridLayout(2, 1));
-            inlinePanel.add(new JLabel("<html>Choose a TLS provider. <b>Changes require restart.</b><br><br>Current Configuration:<br><br>"));
+            inlinePanel.add(new JLabel(I18n.t("tlsHeading")));
 
             JPanel cbPanel = new JPanel(new GridLayout(2, 1));
-            JRadioButton javaCB = new JRadioButton("Java - PQ key exchange on Java 27+. No PQC status messages.", !Alhena.useBcTls);
+            JRadioButton javaCB = new JRadioButton(I18n.t("javaTlsCB"), !Alhena.useBcTls);
             cbPanel.add(javaCB);
 
-            JRadioButton bcCB = new JRadioButton("BouncyCastle - PQ key exchange and PQ server certificates on Java 21+. PQC status messages.", Alhena.useBcTls);
+            JRadioButton bcCB = new JRadioButton(I18n.t("bcTlsCB"), Alhena.useBcTls);
             cbPanel.add(bcCB);
             inlinePanel.add(cbPanel);
 
@@ -2206,15 +2206,13 @@ public final class GeminiFrame extends JFrame {
             bg.add(bcCB);
 
             Object[] comps = {inlinePanel};
-            Object res = Util.inputDialog2(GeminiFrame.this, "TLS Provider", comps, null, false);
+            Object res = Util.inputDialog2(GeminiFrame.this, I18n.t("tlsDialog"), comps, null, false);
             if (res != null) {
-                //Alhena.useBcTls = bcCB.isSelected();
                 boolean result = bcCB.isSelected();
                 DB.insertPref("usebctls", String.valueOf(result));
                 if (result != Alhena.useBcTls) {
 
-                    Util.infoDialog(GeminiFrame.this, "Restart Required", "Restart Alhena for change to take effect.", JOptionPane.INFORMATION_MESSAGE);
-                    //Alhena.exit(null);
+                    Util.infoDialog(GeminiFrame.this, I18n.t("tlsInfoDialog"), I18n.t("tlsInfoMsg"), JOptionPane.INFORMATION_MESSAGE);
                 }
 
             }
