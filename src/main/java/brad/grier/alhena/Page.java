@@ -48,6 +48,8 @@ import com.formdev.flatlaf.util.SystemInfo;
 
 import brad.grier.alhena.Alhena.CertStatus;
 import brad.grier.alhena.Alhena.FavIconInfo;
+import brad.grier.alhena.Alhena.Pq;
+import brad.grier.alhena.Alhena.PqcInfo;
 import io.vertx.core.Promise;
 import net.fellbaum.jemoji.EmojiManager;
 
@@ -686,17 +688,38 @@ public class Page extends JPanel {
         onDone = r;
     }
 
+    private String connectInfoString;
+    public String getConnectInfo(){
+        if(connectInfoString == null || connectInfoString.endsWith("ms")){
+            return "";
+        }
+        return connectInfoString.substring(connectInfoString.indexOf("ms") + 2);
+    }
+
     public void doneLoading() {
         if (start != 0) {
             elapsed = System.currentTimeMillis() - start;
-
+            
             if (protocol != null) {
-                f().setTmpStatus(elapsed + " ms " + protocol + " " + cipherSuite + " " + Util.getCAString(session));
+                boolean pqcKey = pqcInfo.keyExchange() == Pq.YES;
+                boolean pqcCert = pqcInfo.certificate() == Pq.YES;
+                String pqcString;
+                if(pqcKey && pqcCert){
+                    pqcString = "(PQ Key Exchange, PQ Server Certificate)";
+                }else if(pqcKey){
+                    pqcString = "(PQ Key Exchange)";
+                }else if(pqcCert){
+                    pqcString = "(PQ Server Certificate)";
+                }else{
+                    pqcString = "";
+                }
+                connectInfoString = elapsed + " ms " + protocol + " " + cipherSuite + " " + Util.getCAString(session) + " " + pqcString;
             } else if (certStatus != null) {
-                f().setTmpStatus(elapsed + " ms " + certStatus);
+                connectInfoString = elapsed + " ms " + certStatus;
             } else {
-                f().setTmpStatus(elapsed + " ms");
+                connectInfoString = elapsed + " ms";
             }
+            f().setTmpStatus(connectInfoString);
         }
         session = null;
         if (onDone != null) {
@@ -818,10 +841,12 @@ public class Page extends JPanel {
 
     private String protocol, cipherSuite;
     private SSLSession session;
+    private PqcInfo pqcInfo;
 
-    public void setConnectInfo(SSLSession session) {
+    public void setConnectInfo(SSLSession session, PqcInfo pqc) {
         protocol = session.getProtocol();
         cipherSuite = session.getCipherSuite();
+        this.pqcInfo = pqc;
         this.session = session;
 
     }
