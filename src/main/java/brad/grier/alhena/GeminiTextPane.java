@@ -1220,6 +1220,14 @@ public class GeminiTextPane extends JTextPane {
                 });
 
                 popupMenu.add(crtMenuItem);
+
+                JMenuItem infoItem = new JMenuItem("Connection Info");
+                infoItem.addActionListener(al -> {
+                    Alhena.showToast(page.getConnectInfo());
+                });
+                infoItem.setEnabled(!page.getConnectInfo().isEmpty());
+
+                popupMenu.add(infoItem);
             }
 
             if (currentMode == DEFAULT_MODE && Alhena.socksFilter && uri != null && !"alhena".equals(uri.getScheme())) {
