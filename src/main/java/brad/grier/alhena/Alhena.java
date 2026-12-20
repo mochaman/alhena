@@ -4,6 +4,7 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Desktop;
 import java.awt.EventQueue;
+import java.awt.FlowLayout;
 import java.awt.FocusTraversalPolicy;
 import java.awt.Font;
 import java.awt.KeyboardFocusManager;
@@ -32,6 +33,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.math.BigInteger;
 import java.net.IDN;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -89,14 +91,17 @@ import java.util.stream.Collectors;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSession;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509ExtendedTrustManager;
 import javax.net.ssl.X509TrustManager;
 import javax.swing.ButtonGroup;
 import javax.swing.ImageIcon;
+import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -104,6 +109,7 @@ import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
@@ -117,6 +123,7 @@ import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.jcajce.spec.MLDSAParameterSpec;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.jsse.BCSSLEngine;
 import org.bouncycastle.jsse.provider.BouncyCastleJsseProvider;
@@ -3703,16 +3710,36 @@ public class Alhena {
         return res;
     }
 
-    private static void createClientCert(URI uri, String cn) {
+    private static void createClientCert(URI uri, String cn, String signatureAlgorithm) {
         try {
             X509Certificate cert;
             PrivateKey privateKey;
-            KeyPairGenerator keyGen = KeyPairGenerator.getInstance("EC");
-            keyGen.initialize(new ECGenParameterSpec("secp256r1"), new SecureRandom());
+            KeyPairGenerator keyGen;
+
+            switch (signatureAlgorithm) {
+                case "Ed25519":
+                    keyGen = KeyPairGenerator.getInstance("Ed25519", "BC");
+                    // No keyGen.initialize() needed
+                    break;
+                case "SHA256withRSA":
+                    keyGen = KeyPairGenerator.getInstance("RSA", "BC");
+                    keyGen.initialize(2048, new SecureRandom());
+                    break;
+                case "ML-DSA-65":
+                    keyGen = KeyPairGenerator.getInstance("ML-DSA", "BC");
+                    keyGen.initialize(MLDSAParameterSpec.ml_dsa_65, new SecureRandom());
+                    break;
+                case "EC":
+                default:
+                    keyGen = KeyPairGenerator.getInstance("EC", "BC");
+                    keyGen.initialize(new ECGenParameterSpec("secp256r1"), new SecureRandom());
+                    break;
+            }
+
             KeyPair keyPair = keyGen.generateKeyPair();
             privateKey = keyPair.getPrivate();
             // create a self-signed certificate
-            cert = generateSelfSignedCertificate(keyPair, cn, false);
+            cert = generateSelfSignedCertificate(keyPair, cn, signatureAlgorithm);
 
             String privateKeyPem = "-----BEGIN PRIVATE KEY-----\n"
                     + Base64.getMimeEncoder(64, "\n".getBytes()).encodeToString(privateKey.getEncoded())
@@ -3735,6 +3762,30 @@ public class Alhena {
 
     }
 
+    private enum SigOption {
+        A("ECDSA (P-256)", "SHA256withECDSA"),
+        B("Ed25519", "Ed25519"),
+        C("RSA (2048 bit)", "SHA256withRSA"),
+        D("ML-DSA (PQC)", "ML-DSA-65");
+
+        private final String label;
+        private final String value;
+
+        SigOption(String label, String value) {
+            this.label = label;
+            this.value = value;
+        }
+
+        public String getValue() {
+            return value;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
     public static boolean certRequired(String msg, URI uri, Page p, X509Certificate cert, Page cPage) {
 
         String reqURL = uri.toString();
@@ -3751,14 +3802,25 @@ public class Alhena {
             bg.add(dcButton);
             bg.add(pcButton);
 
-            Object[] comps = new Object[5];
+            SigOption[] sigs = SigOption.values();
+            if (!useBcTls) {
+                sigs = Arrays.copyOf(sigs, sigs.length - 1);
+            }
+            JComboBox<SigOption> comboBox = new JComboBox<>(sigs);
+
+            comboBox.setSelectedIndex(0);
+            JPanel sigPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+            Object[] comps = new Object[6];
             String uriText = Util.truncate(uri.toString(), 70);
             String sMsg = MessageFormat.format(I18n.t("certReqDialogServerMsg"), uriText);
+            sigPanel.add(new JLabel("Signature:"));
+            sigPanel.add(comboBox);
             comps[0] = serverMsg + sMsg;
             comps[1] = cnField;
             comps[2] = new JLabel(" ");
             comps[3] = dcButton;
             comps[4] = pcButton;
+            comps[5] = sigPanel;
             Object[] options = {I18n.t("okLabel"), I18n.t("cancelLabel")};
             if (msg != null) {
                 Object[] newOptions = {I18n.t("okLabel"), I18n.t("cancelLabel"), I18n.t("importPEMLabel")};
@@ -3768,16 +3830,17 @@ public class Alhena {
             Object cn = Util.inputDialog2(p.frame(), I18n.t("certReqDialog"), comps, options, false);
 
             if (I18n.t("okLabel").equals(cn)) {
+                SigOption sigOption = (SigOption) comboBox.getSelectedItem();
                 String cnString = cnField.getText();
                 cnString = cnString.isEmpty() ? PROG_NAME : cnString;
 
                 if (dcButton.isSelected()) {
                     URI newURI = URI.create(uri.getScheme() + "://" + uri.getHost() + ":" + Util.getPort(uri) + "/");
 
-                    createClientCert(newURI, cnString);
+                    createClientCert(newURI, cnString, sigOption.getValue());
 
                 } else {
-                    createClientCert(uri, cnString);
+                    createClientCert(uri, cnString, sigOption.getValue());
 
                 }
                 if (msg != null) { // from type 60
@@ -3836,7 +3899,6 @@ public class Alhena {
         X509Certificate cert = (X509Certificate) loadCertificate(certInfo.cert());
         PrivateKey privateKey = loadPrivateKey(certInfo.privateKey());
 
-        // create a KeyStore and load the certificate and private key
         KeyStore keyStore;
         KeyManagerFactory kmf;
         if (useBcTls) {
@@ -3846,14 +3908,14 @@ public class Alhena {
             keyStore = KeyStore.getInstance(KeyStore.getDefaultType());
             kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         }
-        keyStore.load(null, null); // initialize an empty KeyStore
+        keyStore.load(null, null);
         keyStore.setKeyEntry("client-cert", privateKey, "password".toCharArray(),
                 new java.security.cert.Certificate[]{cert});
 
-        // create a KeyManagerFactory and initialize it with the KeyStore
         kmf.init(keyStore, "password".toCharArray());
+
         TrustManager[] blindTrustManagers = new TrustManager[]{
-            new X509TrustManager() {
+            new X509ExtendedTrustManager() {
                 @Override
                 public void checkClientTrusted(X509Certificate[] chain, String authType) {
                 }
@@ -3868,10 +3930,28 @@ public class Alhena {
                 public X509Certificate[] getAcceptedIssuers() {
                     return new X509Certificate[0];
                 }
+
+                @Override
+                public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) {
+                }
+
+                @Override
+                public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) {
+                }
+
+                @Override
+                public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine) {
+                }
+
+                @Override
+                public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine) {
+                }
             }
         };
-        // create and initialize the SSLContext
-        SSLContext sslContext = SSLContext.getInstance("TLS");
+
+        SSLContext sslContext = useBcTls
+                ? SSLContext.getInstance("TLS", "BCJSSE")
+                : SSLContext.getInstance("TLS");
 
         sslContext.init(kmf.getKeyManagers(), blindTrustManagers, new SecureRandom());
         return sslContext;
@@ -3928,7 +4008,7 @@ public class Alhena {
         KeyPair keyPair = keyGen.generateKeyPair();
         PrivateKey privateKey = keyPair.getPrivate();
         // create a self-signed certificate
-        X509Certificate cert = generateSelfSignedCertificate(keyPair, cn, true);
+        X509Certificate cert = generateSelfSignedCertificate(keyPair, cn, "SHA256withRSA");
 
         String privateKeyPem = "-----BEGIN PRIVATE KEY-----\n"
                 + Base64.getMimeEncoder(64, "\n".getBytes()).encodeToString(privateKey.getEncoded())
@@ -3941,7 +4021,7 @@ public class Alhena {
         DB.insertClientCert(host, certPem, privateKeyPem, true, null);
     }
 
-    private static X509Certificate generateSelfSignedCertificate(KeyPair keyPair, String cn, boolean syncRSA) throws Exception {
+    private static X509Certificate generateSelfSignedCertificate(KeyPair keyPair, String cn, String signatureAlgorithm) throws Exception {
         X500Name subject = new X500Name("CN=" + cn);
         BigInteger serial = BigInteger.valueOf(System.currentTimeMillis());
         Date notBefore = new Date();
@@ -3951,9 +4031,10 @@ public class Alhena {
         JcaX509v3CertificateBuilder certBuilder = new JcaX509v3CertificateBuilder(
                 subject, serial, notBefore, notAfter, subject, keyPair.getPublic());
 
-        // sign the certificate
-        //ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA").build(keyPair.getPrivate());
-        ContentSigner signer = new JcaContentSignerBuilder(syncRSA ? "SHA256withRSA" : "SHA256withECDSA").build(keyPair.getPrivate());
+        ContentSigner signer = new JcaContentSignerBuilder(signatureAlgorithm)
+                .setProvider("BC")
+                .build(keyPair.getPrivate());
+
         X509CertificateHolder certHolder = certBuilder.build(signer);
 
         // convert to X509Certificate
@@ -3982,7 +4063,7 @@ public class Alhena {
 
     public static Certificate loadCertificate(String cert) throws Exception {
 
-        CertificateFactory cf = CertificateFactory.getInstance("X.509");
+        CertificateFactory cf = useBcTls ? CertificateFactory.getInstance("X.509", "BC") : CertificateFactory.getInstance("X.509");
         InputStream is = new ByteArrayInputStream(cert.getBytes());
         return cf.generateCertificate(is);
     }
