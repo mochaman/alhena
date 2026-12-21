@@ -713,7 +713,7 @@ public class Page extends JPanel {
                 }else{
                     pqcString = "";
                 }
-                connectInfoString = elapsed + " ms " + protocol + " " + cipherSuite + " " + Util.getCAString(session) + " " + pqcString;
+                connectInfoString = elapsed + " ms " + protocol + " " + cipherSuite + " " + certType + " " + pqcString;
             } else if (certStatus != null) {
                 connectInfoString = elapsed + " ms " + certStatus;
             } else {
@@ -721,7 +721,6 @@ public class Page extends JPanel {
             }
             f().setTmpStatus(connectInfoString);
         }
-        session = null;
         if (onDone != null) {
             onDone.run();
             onDone = null;
@@ -840,15 +839,14 @@ public class Page extends JPanel {
     }
 
     private String protocol, cipherSuite;
-    private SSLSession session;
+    private String certType;
     private PqcInfo pqcInfo;
 
     public void setConnectInfo(SSLSession session, PqcInfo pqc) {
         protocol = session.getProtocol();
         cipherSuite = session.getCipherSuite();
         this.pqcInfo = pqc;
-        this.session = session;
-
+        certType = Util.getCAString(session);
     }
 
     private CertStatus certStatus;
