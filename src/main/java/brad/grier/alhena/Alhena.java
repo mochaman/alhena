@@ -3654,7 +3654,7 @@ public class Alhena {
                     NetClientOptions options = new NetClientOptions()
                             .setConnectTimeout(15_000)
                             .setSslHandshakeTimeout(15)
-                            .setReadIdleTimeout(15)
+                            .setReadIdleTimeout(60)
                             .setSsl(true) // Gemini uses TLS   
                             .setTrustAll(true)
                             .setHostnameVerificationAlgorithm("");
